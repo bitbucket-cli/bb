@@ -557,3 +557,50 @@ func TestTokenStoreDefaultAndExplicitChoices(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadReadsConfigWithoutCreatingAnything(t *testing.T) {
+	resetState()
+	defer resetState()
+	home := t.TempDir()
+	homeDirFunc = func() (string, error) { return home, nil }
+
+	// No config directory: Load succeeds, gives defaults and creates nothing.
+	if err := Load(); err != nil {
+		t.Fatalf("Load() with no config: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config")); !os.IsNotExist(err) {
+		t.Errorf("Load() created the config directory (stat err = %v)", err)
+	}
+	if got := Get().TokenStore; got != "auto" {
+		t.Errorf("TokenStore default = %q, want auto", got)
+	}
+
+	// A second Load keeps what is loaded, as the CLI's Init would be kept.
+	dir := filepath.Join(home, ".config", "bb")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("client_id: lib-id\nclient_secret: lib-secret\ntoken_store: file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(); err != nil {
+		t.Fatal(err)
+	}
+	if got := Get().ClientID; got != "" {
+		t.Errorf("second Load() reloaded: client id = %q", got)
+	}
+
+	// A fresh process that only calls Load sees the file.
+	cfg = nil
+	viper.Reset()
+	if err := Load(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BB_CLIENT_ID", "")
+	t.Setenv("BB_CLIENT_SECRET", "")
+	t.Setenv("BB_CLIENT_ID_COMMAND", "")
+	t.Setenv("BB_CLIENT_SECRET_COMMAND", "")
+	if GetClientID() != "lib-id" || GetClientSecret() != "lib-secret" || GetTokenStore() != "file" {
+		t.Errorf("Load() gave id=%q secret set=%v store=%q", GetClientID(), GetClientSecret() != "", GetTokenStore())
+	}
+}

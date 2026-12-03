@@ -65,7 +65,25 @@ func Init() error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("could not create config directory: %w", err)
 	}
+	return load(dir)
+}
 
+// Load reads the config file if it has not been read yet. It is for programs
+// that use bb as a library: they never run the CLI's start-up, so without
+// this the stored login has no OAuth client details and an expired token
+// cannot be refreshed. Unlike Init it creates nothing on disk.
+func Load() error {
+	if cfg != nil {
+		return nil
+	}
+	dir, err := configDir()
+	if err != nil {
+		return err
+	}
+	return load(dir)
+}
+
+func load(dir string) error {
 	viper.SetConfigName("config")
 	viper.SetConfigType("yaml")
 	viper.AddConfigPath(dir)
