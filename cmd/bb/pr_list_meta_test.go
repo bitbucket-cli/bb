@@ -144,7 +144,7 @@ func TestPRListTimeFiltersAreSentToBitbucket(t *testing.T) {
 	})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		states := r.URL.Query()["state"]
-		if strings.Join(states, ",") != "OPEN,MERGED,DECLINED" {
+		if strings.Join(states, ",") != "OPEN,MERGED,DECLINED,SUPERSEDED" {
 			t.Errorf("state selection = %v", states)
 		}
 		wantQ := "created_on >= 2026-10-01T00:00:00Z AND updated_on >= 2026-10-31T12:00:00Z"
