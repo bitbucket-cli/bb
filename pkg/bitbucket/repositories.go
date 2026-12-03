@@ -88,7 +88,7 @@ func (c *Client) doJSON(ctx context.Context, method, url string, body io.Reader)
 // ListRepositories returns all repositories in a workspace, following pagination.
 func (c *Client) ListRepositories(ctx context.Context, workspace string) ([]Repository, error) {
 	var all []Repository
-	url := fmt.Sprintf("%s/repositories/%s?pagelen=100", baseURL, workspace)
+	url := fmt.Sprintf("%s/repositories/%s?pagelen=100", c.apiBase(), workspace)
 
 	for url != "" {
 		data, err := c.doJSON(ctx, http.MethodGet, url, nil)
@@ -113,7 +113,7 @@ func (c *Client) ListRepositories(ctx context.Context, workspace string) ([]Repo
 
 // GetRepository returns a single repository by workspace and slug.
 func (c *Client) GetRepository(ctx context.Context, workspace, slug string) (*Repository, error) {
-	url := fmt.Sprintf("%s/repositories/%s/%s", baseURL, workspace, slug)
+	url := fmt.Sprintf("%s/repositories/%s/%s", c.apiBase(), workspace, slug)
 
 	data, err := c.doJSON(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -129,7 +129,7 @@ func (c *Client) GetRepository(ctx context.Context, workspace, slug string) (*Re
 
 // CreateRepository creates a repository and returns its SSH clone URL.
 func (c *Client) CreateRepository(ctx context.Context, workspace, name string, isPrivate bool, description string) (string, error) {
-	url := fmt.Sprintf("%s/repositories/%s/%s", baseURL, workspace, repoSlug(name))
+	url := fmt.Sprintf("%s/repositories/%s/%s", c.apiBase(), workspace, repoSlug(name))
 
 	payload := map[string]interface{}{
 		"scm":        "git",

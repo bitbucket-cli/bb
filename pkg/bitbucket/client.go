@@ -172,24 +172,69 @@ func mustParseAPIURL(raw string) *url.URL {
 	return u
 }
 
+// Option changes how NewClientWith builds a client.
+type Option func(*clientOptions)
+
+type clientOptions struct {
+	baseURL string
+	cred    *auth.Credential
+}
+
+// WithBaseURL points the client at another API root, for example an
+// httptest server or a proxy. Every request the client makes, including the
+// direct repository helpers, goes to this root, and the credential is only
+// ever sent to its origin. The URL must be absolute http or https.
+func WithBaseURL(raw string) Option {
+	return func(o *clientOptions) { o.baseURL = raw }
+}
+
+// WithCredential uses the given credential instead of the stored one. The
+// stored tokens are not read and the credential is never refreshed, so a
+// test can pass a dummy token and be sure the real one is not used.
+func WithCredential(cred auth.Credential) Option {
+	return func(o *clientOptions) { o.cred = &cred }
+}
+
 // NewClient creates a new authenticated Bitbucket API client
 func NewClient() (*Client, error) {
-	cred, err := auth.GetCredential()
-	if err != nil {
-		return nil, err
+	return NewClientWith()
+}
+
+// NewClientWith creates an authenticated client with options. With no
+// options it is NewClient.
+func NewClientWith(opts ...Option) (*Client, error) {
+	o := clientOptions{baseURL: baseURL}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	base := strings.TrimSuffix(o.baseURL, "/")
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return nil, fmt.Errorf("invalid API base URL %q: want an absolute http or https URL without credentials", o.baseURL)
 	}
 
-	// Determine if we can refresh tokens (only with OAuth, not with API token)
-	canRefresh := !auth.HasAPIToken()
+	var cred auth.Credential
+	// Tokens can only be refreshed with stored OAuth, not with an API token
+	// or a credential the caller supplied.
+	canRefresh := false
+	if o.cred != nil {
+		cred = *o.cred
+	} else {
+		cred, err = auth.GetCredential()
+		if err != nil {
+			return nil, err
+		}
+		canRefresh = !auth.HasAPIToken()
+	}
 
 	httpClient := &authClient{
 		cred:       cred,
 		underlying: defaultHTTPClient,
-		origin:     requestOrigin(mustParseAPIURL(baseURL)),
+		origin:     requestOrigin(u),
 		canRefresh: canRefresh,
 	}
 
-	client, err := newBitbucketClient(baseURL, bitbucket.WithHTTPClient(httpClient))
+	client, err := newBitbucketClient(base, bitbucket.WithHTTPClient(httpClient))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}
@@ -198,6 +243,14 @@ func NewClient() (*Client, error) {
 		Client:     client,
 		httpClient: httpClient,
 	}, nil
+}
+
+// apiBase is the API root this client talks to, without a trailing slash.
+func (c *Client) apiBase() string {
+	if c != nil && c.Client != nil && c.Server != "" {
+		return strings.TrimSuffix(c.Server, "/")
+	}
+	return baseURL
 }
 
 // NewClientOptional returns an authenticated client, or nil when no credentials
@@ -316,13 +369,7 @@ func (c *Client) GetURL(ctx context.Context, url string) (*http.Response, error)
 func (c *Client) Request(ctx context.Context, method, path string, body interface{}) (*http.Response, error) {
 	url := path
 	if !strings.HasPrefix(path, "http") {
-		base := baseURL
-		// Honour the embedded client's configured server (tests point this at an
-		// httptest server; production uses the API base URL).
-		if c.Client != nil && c.Server != "" {
-			base = strings.TrimSuffix(c.Server, "/")
-		}
-		url = base + path
+		url = c.apiBase() + path
 	}
 
 	var reader io.Reader
@@ -359,11 +406,7 @@ func (c *Client) Request(ctx context.Context, method, path string, body interfac
 func (c *Client) RequestRaw(ctx context.Context, method, path, contentType string, body io.Reader) (*http.Response, error) {
 	url := path
 	if !strings.HasPrefix(path, "http") {
-		base := baseURL
-		if c.Client != nil && c.Server != "" {
-			base = strings.TrimSuffix(c.Server, "/")
-		}
-		url = base + path
+		url = c.apiBase() + path
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
