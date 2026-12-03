@@ -732,7 +732,7 @@ query did not exclude drafts. A failed later page returns an error without
 printing a partial list. CSV retains its existing rows and headers; use JSON
 with `--meta` when query evidence is needed.
 
-`--state ALL` selects open, merged and declined PRs. `--created-since` and
+`--state ALL` selects open, merged, declined and superseded PRs. `--created-since` and
 `--updated-since` accept an RFC3339 timestamp with timezone or a positive Go
 duration such as `36h`. Relative durations are resolved when the command runs;
 timestamps are normalized to UTC. Both bounds are inclusive and applied by

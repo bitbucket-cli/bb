@@ -206,3 +206,30 @@ func TestRepositoryPRListDoesNotPrintPartialReport(t *testing.T) {
 		t.Fatalf("printed partial result: error=%v output=%q", runErr, got)
 	}
 }
+
+func TestPRListParamsAskForParticipantsAndFullPages(t *testing.T) {
+	oldState, oldCreated, oldUpdated := prState, prCreatedSince, prUpdatedSince
+	defer func() { prState, prCreatedSince, prUpdatedSince = oldState, oldCreated, oldUpdated }()
+	prCreatedSince, prUpdatedSince = "", ""
+
+	prState = "all"
+	params, state, _, _, err := prListParams(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != "ALL" || len(params["state"]) != 4 || params["state"][3] != "SUPERSEDED" {
+		t.Errorf("ALL should request every state including SUPERSEDED, got %v", params["state"])
+	}
+	if params.Get("pagelen") != "50" || params.Get("fields") != "+values.participants" {
+		t.Errorf("params = %v, want pagelen=50 and participants requested", params)
+	}
+
+	prState = "superseded"
+	if _, state, _, _, err := prListParams(time.Now()); err != nil || state != "SUPERSEDED" {
+		t.Errorf("SUPERSEDED: state=%q err=%v", state, err)
+	}
+	prState = "closed"
+	if _, _, _, _, err := prListParams(time.Now()); err == nil {
+		t.Error("an unknown state must be rejected")
+	}
+}

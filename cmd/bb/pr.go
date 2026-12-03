@@ -142,7 +142,7 @@ Use -i flag for interactive selection when pr-number is omitted.`,
 }
 
 func init() {
-	prListCmd.Flags().StringVarP(&prState, "state", "s", "OPEN", "Filter by state (OPEN, MERGED, DECLINED, ALL)")
+	prListCmd.Flags().StringVarP(&prState, "state", "s", "OPEN", "Filter by state (OPEN, MERGED, DECLINED, SUPERSEDED, ALL)")
 	prListCmd.Flags().BoolVar(&prAll, "all", false, "List across all repos in the workspace (uses the workspace endpoint); defaults to your PRs")
 	prListCmd.Flags().StringVar(&prUser, "user", "", "With --all, list PRs for this user (UUID or account_id) instead of yourself")
 	prListCmd.Flags().BoolVar(&prLinks, "links", false, "Include a LINK column with each PR's URL (always present in --json)")

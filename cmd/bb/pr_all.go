@@ -237,19 +237,25 @@ func formatPRCounts(counts map[string]int) string {
 // not have to fetch an unbounded history before filtering locally.
 func prListParams(now time.Time) (url.Values, string, string, string, error) {
 	params := url.Values{}
+	// 50 is the largest page the pull request endpoints accept; the default
+	// of 10 costs five times the requests.
+	params.Set("pagelen", "50")
+	// List responses leave participants out unless asked, and without them
+	// every review decision would read "unknown".
+	params.Set("fields", "+values.participants")
 	state := strings.ToUpper(strings.TrimSpace(prState))
 	if state == "" {
 		state = "OPEN"
 	}
 	switch state {
 	case "ALL":
-		for _, s := range []string{"OPEN", "MERGED", "DECLINED"} {
+		for _, s := range []string{"OPEN", "MERGED", "DECLINED", "SUPERSEDED"} {
 			params.Add("state", s)
 		}
-	case "OPEN", "MERGED", "DECLINED":
+	case "OPEN", "MERGED", "DECLINED", "SUPERSEDED":
 		params.Set("state", state)
 	default:
-		return nil, "", "", "", fmt.Errorf("invalid --state %q (use OPEN, MERGED, DECLINED or ALL)", prState)
+		return nil, "", "", "", fmt.Errorf("invalid --state %q (use OPEN, MERGED, DECLINED, SUPERSEDED or ALL)", prState)
 	}
 	created, err := parsePRSince(prCreatedSince, now)
 	if err != nil {
