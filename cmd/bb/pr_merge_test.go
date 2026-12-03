@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -176,5 +177,50 @@ func TestRunPRCreate_KeepSourceBranch(t *testing.T) {
 	}
 	if v, ok := body["close_source_branch"]; !ok || v != false {
 		t.Errorf("close_source_branch = %v (present %v), want an explicit false", v, ok)
+	}
+}
+
+func TestRunPRCreate_DefaultKeepsLongLivedSourceBranch(t *testing.T) {
+	for _, tc := range []struct {
+		source   string
+		explicit bool
+		want     bool
+	}{
+		{"develop", false, false},
+		{"Main", false, false},
+		{"feature/develop-thing", false, true},
+		{"develop", true, true},
+	} {
+		t.Run(fmt.Sprintf("%s explicit=%v", tc.source, tc.explicit), func(t *testing.T) {
+			defer resetPRMocks()
+			oldTitle, oldSource, oldDest, oldCloseSource := prTitle, prSource, prDest, prCloseSource
+			flag := prCreateCmd.Flags().Lookup("close-source-branch")
+			defer func() {
+				prTitle, prSource, prDest, prCloseSource = oldTitle, oldSource, oldDest, oldCloseSource
+				flag.Changed = false
+			}()
+			prTitle, prSource, prDest, prCloseSource = "T", tc.source, "release", true
+			flag.Changed = tc.explicit
+
+			var body map[string]interface{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Errorf("decode create request: %v", err)
+					}
+					w.WriteHeader(http.StatusCreated)
+				}
+				_, _ = w.Write([]byte(`{"id": 1, "links": {"html": {"href": "x"}}}`))
+			}))
+			defer server.Close()
+
+			prNewAPIClient = mockAPIClientFactory(server)
+			if err := runPRCreate(prCreateCmd, []string{"myws/myrepo"}); err != nil {
+				t.Fatalf("runPRCreate: %v", err)
+			}
+			if v, ok := body["close_source_branch"]; !ok || v != tc.want {
+				t.Errorf("close_source_branch = %v (present %v), want %v", v, ok, tc.want)
+			}
+		})
 	}
 }
