@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bitbucket-cli/bb/generated/bitbucket"
+	"github.com/bitbucket-cli/bb/internal/config"
 	"github.com/bitbucket-cli/bb/pkg/auth"
 )
 
@@ -220,6 +221,12 @@ func NewClientWith(opts ...Option) (*Client, error) {
 	if o.cred != nil {
 		cred = *o.cred
 	} else {
+		// A library caller has not run the CLI's start-up: read the config
+		// here so the stored login can be found and refreshed.
+		if err := config.Load(); err != nil {
+			return nil, err
+		}
+		auth.SetTokenStoreMode(config.GetTokenStore())
 		cred, err = auth.GetCredential()
 		if err != nil {
 			return nil, err
