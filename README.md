@@ -219,8 +219,10 @@ bb pr create myworkspace/myrepo \
   --body "Description of changes" \
   --reviewer johndoe
 
-# Create a draft that deletes its source branch on merge
-bb pr create --title "WIP" --draft --close-source-branch
+# The source branch is deleted on merge by default. Keep it with =false.
+# Long-lived sources (main, master, develop, staging, ...) are kept unless
+# you pass --close-source-branch.
+bb pr create --title "WIP" --draft --close-source-branch=false
 
 # Retarget a PR, or take it out of draft
 bb pr edit myworkspace/myrepo 123 --dest develop

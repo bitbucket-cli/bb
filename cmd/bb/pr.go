@@ -153,7 +153,7 @@ func init() {
 	prCreateCmd.Flags().StringSliceVarP(&prReviewers, "reviewer", "r", nil, "Reviewers, by display name/nickname substring or {uuid} (can be specified multiple times)")
 	prCreateCmd.Flags().BoolP("interactive", "i", false, "Prompt for the title (and other fields) interactively")
 	prCreateCmd.Flags().BoolVar(&prDraft, "draft", false, "Create the pull request as a draft")
-	prCreateCmd.Flags().BoolVar(&prCloseSource, "close-source-branch", false, "Delete the source branch when the pull request is merged")
+	prCreateCmd.Flags().BoolVar(&prCloseSource, "close-source-branch", true, "Delete the source branch when the pull request is merged (use =false to keep it; long-lived branches such as main or develop are kept unless the flag is given)")
 	prMergeCmd.Flags().StringVar(&prMergeStrategy, "strategy", "", "Merge strategy: merge_commit, squash, fast_forward, squash_fast_forward, rebase_fast_forward, rebase_merge (default: the repo's default)")
 	prMergeCmd.Flags().StringVarP(&prMergeMessage, "message", "m", "", "Commit message for the merge commit")
 	prMergeCmd.Flags().BoolVar(&prMergeCloseSource, "close-source-branch", false, "Delete the source branch after merging (use =false to keep it; default: the PR's setting)")
@@ -436,9 +436,16 @@ func runPRCreate(cmd *cobra.Command, args []string) error {
 	if prDraft {
 		prRequest["draft"] = true
 	}
-	if prCloseSource {
-		prRequest["close_source_branch"] = true
+	// Always send the CLI default or the user's explicit override; omitting the
+	// field would let Bitbucket's repository setting determine this behavior.
+	closeSource := prCloseSource
+	if closeSource && !cmd.Flags().Changed("close-source-branch") && isLongLivedBranch(prSource) {
+		// The default must not delete a mainline branch, e.g. on a
+		// develop-to-main release PR. An explicit flag still wins.
+		closeSource = false
+		fmt.Fprintf(cmd.ErrOrStderr(), "Keeping source branch %q after merge: it looks long-lived. Pass --close-source-branch to delete it.\n", prSource)
 	}
+	prRequest["close_source_branch"] = closeSource
 
 	// Bitbucket's create-pull-request API does not auto-apply the repo's
 	// default reviewers (that only happens via the web UI), so fetch and
@@ -1047,4 +1054,14 @@ func getPRID(ctx context.Context, idArgs []string, client *api.Client, repoCtx *
 	}
 
 	return selectPRInteractively(ctx, client, repoCtx.Workspace, repoCtx.RepoSlug)
+}
+
+// isLongLivedBranch reports whether a branch name is one that conventionally
+// outlives a pull request, so deleting it by default would be a surprise.
+func isLongLivedBranch(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "main", "master", "trunk", "develop", "development", "dev", "staging", "stage", "production", "prod":
+		return true
+	}
+	return false
 }
